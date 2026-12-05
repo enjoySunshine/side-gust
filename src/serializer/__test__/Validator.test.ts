@@ -52,4 +52,38 @@ describe("Serializer", function () {
     console.log(valid || validate.errors);
     expect(valid).be.true;
   });
+
+  it("accepts a manifest with wind speed", function () {
+    var world = new World({
+      gravity: new Vec2(0, 0),
+      windSpeed: 3,
+    });
+
+    [
+      { x: 0, angle: 0, density: 1, vx: 0 },
+      { x: 5, angle: Math.PI / 2, density: 1, vx: 0 },
+      { x: 10, angle: 0, density: 4, vx: 0 },
+      { x: 15, angle: 0, density: 1, vx: 3 },
+    ].forEach(function (def) {
+      var body = world.createBody({
+        position: new Vec2(def.x, 0),
+        angle: def.angle,
+        linearVelocity: new Vec2(def.vx, 0),
+        type: "dynamic",
+      });
+      body.createFixture(new BoxShape(0.15, 0.4), {
+        density: def.density,
+        friction: 0,
+      });
+    });
+
+    var json = Serializer.toJson(world);
+
+    // the wind speed is written into the manifest
+    expect(json[0]).to.have.property("windSpeed", 3);
+
+    var valid = validate(json);
+    console.log(valid || validate.errors);
+    expect(valid).be.true;
+  });
 });

@@ -27,6 +27,7 @@
       "additionalProperties": false,
       "properties": {
         "gravity": { "$ref": "#Vec2" },
+        "windSpeed": { "type": "number" },
         "bodies": {
           "type": "array",
           "items": { "$ref": "#Ref" }

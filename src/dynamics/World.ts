@@ -21,9 +21,24 @@ import { Manifold } from "../collision/Manifold";
 /** @internal */ const _ASSERT = typeof ASSERT === "undefined" ? false : ASSERT;
 /** @internal */ const _CONSTRUCTOR_FACTORY = typeof CONSTRUCTOR_FACTORY === "undefined" ? false : CONSTRUCTOR_FACTORY;
 
+/**
+ * @internal Scale of the wind push: force = WIND_FORCE_SCALE * (windSpeed - vx) * projectedHeight.
+ */
+const WIND_FORCE_SCALE = 1.5;
+
 export interface WorldDef {
   /** [default: { x : 0, y : 0}] */
   gravity?: Vec2Value;
+
+  /**
+   * [default: 0] Horizontal wind speed. Every step each dynamic body is
+   * pushed toward this speed by a horizontal force of
+   * `1.5 * (windSpeed - vx) * projectedHeight`, where projectedHeight is the
+   * vertical extent of the body's fixtures in world coordinates. The force is
+   * recomputed at the beginning of every step from the body's current
+   * velocity.
+   */
+  windSpeed?: number;
 
   /** [default: true] */
   allowSleep?: boolean;
@@ -49,6 +64,7 @@ export interface WorldDef {
 
 /** @internal */ const DEFAULTS: WorldDef = {
   gravity: Vec2.zero(),
+  windSpeed: 0,
   allowSleep: true,
   warmStarting: true,
   continuousPhysics: true,
@@ -115,6 +131,7 @@ export class World {
   /** @internal */ m_stepComplete: boolean;
   /** @internal */ m_allowSleep: boolean;
   /** @internal */ m_gravity: Vec2;
+  /** @internal */ m_windSpeed: number;
   /** @internal */ m_clearForces: boolean;
   /** @internal */ m_newFixture: boolean;
   /** @internal */ m_locked: boolean;
@@ -168,6 +185,7 @@ export class World {
 
     this.m_allowSleep = def.allowSleep;
     this.m_gravity = Vec2.clone(def.gravity);
+    this.m_windSpeed = def.windSpeed;
 
     this.m_clearForces = true;
     this.m_newFixture = false;
@@ -205,6 +223,7 @@ export class World {
 
     return {
       gravity: this.m_gravity,
+      windSpeed: this.m_windSpeed,
       bodies,
       joints,
     };
@@ -216,7 +235,10 @@ export class World {
       return new World();
     }
 
-    const world = new World(data.gravity);
+    const world = new World({
+      gravity: data.gravity,
+      windSpeed: data.windSpeed,
+    });
 
     if (data.bodies) {
       for (let i = data.bodies.length - 1; i >= 0; i -= 1) {
@@ -294,6 +316,20 @@ export class World {
    */
   getGravity(): Vec2 {
     return this.m_gravity;
+  }
+
+  /**
+   * Change the global wind speed, see {@link WorldDef.windSpeed}.
+   */
+  setWindSpeed(windSpeed: number): void {
+    this.m_windSpeed = windSpeed;
+  }
+
+  /**
+   * Get the global wind speed.
+   */
+  getWindSpeed(): number {
+    return this.m_windSpeed;
   }
 
   /**
@@ -819,6 +855,22 @@ export class World {
     if (this.m_newFixture) {
       this.findNewContacts();
       this.m_newFixture = false;
+    }
+
+    // Push dynamic bodies toward the wind speed. The force is recomputed at
+    // the beginning of every step from the body's current velocity, and is
+    // cleared with the other forces after the step.
+    if (this.m_windSpeed !== 0.0) {
+      for (let b = this.m_bodyList; b; b = b.m_next) {
+        if (!b.isDynamic() || !b.isAwake()) {
+          continue;
+        }
+        const projectedHeight = b._getProjectedHeight();
+        if (projectedHeight === 0.0) {
+          continue;
+        }
+        b.m_force.x += WIND_FORCE_SCALE * (this.m_windSpeed - b.m_linearVelocity.x) * projectedHeight;
+      }
     }
 
     this.m_locked = true;

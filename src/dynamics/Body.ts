@@ -17,6 +17,10 @@ import { Velocity } from "./Velocity";
 import { Position } from "./Position";
 import { Fixture, FixtureDef, FixtureOpt } from "./Fixture";
 import { Shape } from "../collision/Shape";
+import type { CircleShape } from "../collision/shape/CircleShape";
+import type { EdgeShape } from "../collision/shape/EdgeShape";
+import type { PolygonShape } from "../collision/shape/PolygonShape";
+import type { ChainShape } from "../collision/shape/ChainShape";
 import { JointEdge } from "./Joint";
 import { World } from "./World";
 import { ContactEdge } from "./Contact";
@@ -565,6 +569,47 @@ export class Body {
    */
   getTransform(): Transform {
     return this.m_xf;
+  }
+
+  /**
+   * @internal
+   *
+   * The vertical extent of the body's fixtures in world coordinates: the
+   * difference between the highest and the lowest of their corners. Bodies
+   * without fixtures have a projected height of zero.
+   */
+  _getProjectedHeight(): number {
+    const xf = this.m_xf;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let f = this.m_fixtureList; f; f = f.m_next) {
+      const shape = f.m_shape;
+      if (shape.m_type === "circle") {
+        const circle = shape as CircleShape;
+        const centerY = xf.q.s * circle.m_p.x + xf.q.c * circle.m_p.y + xf.p.y;
+        minY = Math.min(minY, centerY - circle.m_radius);
+        maxY = Math.max(maxY, centerY + circle.m_radius);
+      } else if (shape.m_type === "edge") {
+        const edge = shape as EdgeShape;
+        const y1 = xf.q.s * edge.m_vertex1.x + xf.q.c * edge.m_vertex1.y + xf.p.y;
+        const y2 = xf.q.s * edge.m_vertex2.x + xf.q.c * edge.m_vertex2.y + xf.p.y;
+        minY = Math.min(minY, y1, y2);
+        maxY = Math.max(maxY, y1, y2);
+      } else {
+        // polygon and chain shapes keep their corners in m_vertices
+        const polygon = shape as PolygonShape | ChainShape;
+        for (let i = 0; i < polygon.m_count; ++i) {
+          const vertex = polygon.m_vertices[i];
+          const y = xf.q.s * vertex.x + xf.q.c * vertex.y + xf.p.y;
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    if (maxY < minY) {
+      return 0;
+    }
+    return maxY - minY;
   }
 
   /**
